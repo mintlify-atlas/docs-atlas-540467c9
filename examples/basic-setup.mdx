@@ -1,0 +1,272 @@
+---
+title: 'Basic Setup'
+description: 'Complete app setup with NEARWalletManager, environment objects, and WalletBridgeSheet'
+---
+
+## Overview
+
+This guide shows you how to set up NEAR Connect in your iOS app from scratch. You'll learn how to configure the wallet manager, environment objects, and wallet UI sheet.
+
+<Note>
+The code examples on this page are extracted from the complete working example app included with NEAR Connect iOS SDK.
+</Note>
+
+## Complete App Setup
+
+<Steps>
+
+### Create the App Entry Point
+
+Set up your main app with `NEARWalletManager` as a `@StateObject` and inject it into the environment:
+
+```swift
+import SwiftUI
+import NEARConnect
+
+@main
+struct NEARConnectExampleApp: App {
+    @StateObject private var walletManager = NEARWalletManager()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(walletManager)
+        }
+    }
+}
+```
+
+<Tip>
+Using `@StateObject` ensures the wallet manager persists for the lifetime of your app and survives view updates.
+</Tip>
+
+### Create the Main Content View
+
+Access the wallet manager using `@EnvironmentObject` and set up the `WalletBridgeSheet`:
+
+```swift
+import SwiftUI
+import NEARConnect
+
+struct ContentView: View {
+    @EnvironmentObject var walletManager: NEARWalletManager
+    @State private var showError = false
+    @State private var errorMessage = ""
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 30) {
+                headerView
+
+                if walletManager.isSignedIn, let account = walletManager.currentAccount {
+                    // Show connected account UI
+                    accountView(account)
+                } else {
+                    // Show connect prompt
+                    connectPrompt
+                }
+            }
+            .padding()
+            .navigationBarTitleDisplayMode(.inline)
+            // CRITICAL: Present WalletBridgeSheet when showWalletUI is true
+            .fullScreenCover(isPresented: $walletManager.showWalletUI) {
+                WalletBridgeSheet()
+                    .environmentObject(walletManager)
+            }
+            .alert("Error", isPresented: $showError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(errorMessage)
+            }
+        }
+    }
+
+    private var headerView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "link.circle.fill")
+                .font(.system(size: 80))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.blue, .purple],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Text("NEAR Connect")
+                .font(.largeTitle)
+                .fontWeight(.bold)
+
+            Text("iOS Demo")
+                .font(.title2)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func accountView(_ account: NEARAccount) -> some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 16) {
+                Image(systemName: "person.circle.fill")
+                    .font(.system(size: 60))
+                    .foregroundColor(.green)
+
+                VStack(spacing: 8) {
+                    Text("Connected")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
+
+                    Text(account.accountId)
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.center)
+                }
+
+                HStack {
+                    Image(systemName: "wallet.pass.fill")
+                        .font(.caption)
+                    Text(account.walletId)
+                        .font(.caption)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.blue.opacity(0.1))
+                .cornerRadius(12)
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(Color(uiColor: .systemBackground))
+                    .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 5)
+            )
+
+            Button(action: {
+                walletManager.disconnect()
+            }) {
+                Label("Disconnect", systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.red)
+                    .cornerRadius(12)
+            }
+        }
+        .padding()
+    }
+
+    private var connectPrompt: some View {
+        VStack(spacing: 20) {
+            Text("Connect your NEAR wallet to get started")
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+                .padding(.horizontal)
+
+            Button(action: { walletManager.connect() }) {
+                Label("Connect Wallet", systemImage: "wallet.pass")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(
+                        LinearGradient(
+                            colors: [.blue, .purple],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .cornerRadius(12)
+            }
+            .shadow(color: .blue.opacity(0.3), radius: 10, x: 0, y: 5)
+        }
+        .padding()
+    }
+}
+```
+
+### Understanding the Key Components
+
+<Tabs>
+  <Tab title="@EnvironmentObject">
+    ```swift
+    @EnvironmentObject var walletManager: NEARWalletManager
+    ```
+    
+    Access the wallet manager instance passed from the parent view. This gives you access to all wallet functionality throughout your view hierarchy.
+  </Tab>
+  
+  <Tab title="WalletBridgeSheet">
+    ```swift
+    .fullScreenCover(isPresented: $walletManager.showWalletUI) {
+        WalletBridgeSheet()
+            .environmentObject(walletManager)
+    }
+    ```
+    
+    The `WalletBridgeSheet` is the critical component that handles the WebView bridge to NEAR wallets. It automatically shows when `showWalletUI` becomes true (when wallet interaction is needed).
+  </Tab>
+  
+  <Tab title="Connection State">
+    ```swift
+    if walletManager.isSignedIn, let account = walletManager.currentAccount {
+        // User is connected
+        Text(account.accountId)
+    } else {
+        // User needs to connect
+        Button("Connect") { walletManager.connect() }
+    }
+    ```
+    
+    Check `isSignedIn` to determine connection state and access `currentAccount` for account details.
+  </Tab>
+</Tabs>
+
+</Steps>
+
+## Key Properties and Methods
+
+### NEARWalletManager Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `isSignedIn` | `Bool` | Whether a wallet is currently connected |
+| `currentAccount` | `NEARAccount?` | The currently connected account (if any) |
+| `showWalletUI` | `Bool` | Controls when to present the WalletBridgeSheet |
+
+### NEARWalletManager Methods
+
+| Method | Description |
+|--------|-------------|
+| `connect()` | Initiates wallet connection flow |
+| `disconnect()` | Disconnects the current wallet |
+
+### NEARAccount Properties
+
+```swift
+struct NEARAccount {
+    let accountId: String      // NEAR account ID (e.g., "alice.near")
+    let walletId: String       // Wallet identifier
+    let publicKey: String?     // Account's public key (optional)
+}
+```
+
+<Note>
+Always use `fullScreenCover` (not `sheet`) for the `WalletBridgeSheet` to ensure proper wallet UI presentation.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Token Transfer" icon="arrow-right-arrow-left" href="/examples/token-transfer">
+    Learn how to send NEAR tokens
+  </Card>
+  <Card title="Smart Contracts" icon="file-contract" href="/examples/smart-contracts">
+    Call smart contract functions
+  </Card>
+  <Card title="Authentication" icon="key" href="/examples/authentication">
+    Implement sign-in with message signing
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/wallet-manager">
+    Complete API documentation
+  </Card>
+</CardGroup>

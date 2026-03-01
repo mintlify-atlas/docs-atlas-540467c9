@@ -1,0 +1,159 @@
+---
+title: Introduction
+description: Connect your iOS app to the NEAR Protocol wallet ecosystem with a native Swift package
+---
+
+## Welcome to NEAR Connect iOS
+
+NEAR Connect iOS is a native Swift package that brings the full NEAR Protocol wallet ecosystem to your iOS apps. Built on top of the proven [`@hot-labs/near-connect`](https://www.npmjs.com/package/@hot-labs/near-connect) JavaScript library, it provides a seamless bridge between Swift and web-based NEAR wallets.
+
+### Why NEAR Connect iOS?
+
+<CardGroup cols={2}>
+  <Card
+    title="Universal Wallet Support"
+    icon="wallet"
+  >
+    Connect to **any** NEAR wallet without implementing wallet-specific protocols. Support for HOT Wallet, MyNearWallet, Meteor, Intear, and more out of the box.
+  </Card>
+  <Card
+    title="Modern Swift API"
+    icon="swift"
+    >
+    Clean async/await API built for SwiftUI. No callbacks, no delegates—just straightforward Swift concurrency.
+  </Card>
+  <Card
+    title="Non-Custodial"
+    icon="shield-check"
+  >
+    Your app never touches private keys. All signing happens inside the user's wallet. Only account IDs and public keys are stored locally.
+  </Card>
+  <Card
+    title="Session Persistence"
+    icon="clock-rotate-left"
+  >
+    Connected accounts are automatically saved to UserDefaults. Users stay signed in across app launches.
+  </Card>
+</CardGroup>
+
+## Core Capabilities
+
+<CardGroup cols={2}>
+  <Card
+    title="Wallet Connection"
+    icon="link"
+    href="/quickstart#connecting-a-wallet"
+  >
+    Present the wallet selector UI and connect to any NEAR wallet with a single method call.
+  </Card>
+  <Card
+    title="Token Transfers"
+    icon="arrow-right-arrow-left"
+    href="/guides/sending-near"
+  >
+    Send NEAR tokens to any account with built-in yoctoNEAR conversion utilities.
+  </Card>
+  <Card
+    title="Smart Contracts"
+    icon="file-code"
+    href="/guides/contract-calls"
+  >
+    Call any contract method with JSON arguments. Automatic Base64 encoding and gas defaults.
+  </Card>
+  <Card
+    title="Message Signing (NEP-413)"
+    icon="signature"
+    href="/guides/message-signing"
+  >
+    Off-chain message signing for authentication and authorization flows.
+  </Card>
+  <Card
+    title="Meta Transactions (NEP-366)"
+    icon="arrow-triangle-branch"
+    href="/guides/delegate-actions"
+  >
+    Sign delegate actions for gasless transactions and relayer patterns.
+  </Card>
+  <Card
+    title="RPC Queries"
+    icon="magnifying-glass"
+    href="/api/near-wallet-manager"
+  >
+    Query account info, balances, and state directly from NEAR RPC nodes.
+  </Card>
+</CardGroup>
+
+## How It Works
+
+NEAR Connect iOS uses a persistent WKWebView that loads the `@hot-labs/near-connect` JavaScript library from CDN. This architecture provides:
+
+- **Minimal overhead**: The WebView is created once and reused throughout the session
+- **Wallet compatibility**: Web wallets open in popup WebViews; native wallets (HOT, NEAR Mobile) launch via deep links
+- **State preservation**: JavaScript state survives across sheet presentations, maintaining wallet sessions
+- **Automatic protocol updates**: As new wallets join the NEAR ecosystem, they work automatically without SDK updates
+
+<Note>
+  The bridge WebView is invisible to users—they only see the wallet UI when approving transactions or signing in.
+</Note>
+
+## Supported Wallets
+
+All wallets in the [near-connect manifest](https://github.com/frol/near-connect-ios/blob/main/repository/manifest.json) work out of the box:
+
+| Wallet | Type | Platform |
+|--------|------|----------|
+| HOT Wallet | Native app | Telegram Mini App |
+| MyNearWallet | Web app | Browser-based |
+| Meteor Wallet | Web app | Browser-based |
+| Intear Wallet | Web app | Browser-based |
+
+<Tip>
+  New wallets are added to the manifest regularly. Your app gains support for new wallets automatically—no updates required.
+</Tip>
+
+## Requirements
+
+- **iOS 16.0+**
+- **Swift 5.9+**
+- **Xcode 16.0+**
+
+## Network Support
+
+Switch between mainnet and testnet with a single property:
+
+```swift
+walletManager.network = .testnet  // or .mainnet (default)
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card
+    title="Installation"
+    icon="download"
+    href="/installation"
+  >
+    Add NEAR Connect iOS to your project with Swift Package Manager
+  </Card>
+  <Card
+    title="Quick Start"
+    icon="rocket"
+    href="/quickstart"
+  >
+    Get from zero to a working wallet connection in under 5 minutes
+  </Card>
+  <Card
+    title="API Reference"
+    icon="book"
+    href="/api/near-wallet-manager"
+  >
+    Explore the complete API with code examples
+  </Card>
+  <Card
+    title="Example App"
+    icon="mobile"
+    href="https://github.com/frol/near-connect-ios/tree/main/Example"
+  >
+    Browse the full-featured example app with transaction demos
+  </Card>
+</CardGroup>

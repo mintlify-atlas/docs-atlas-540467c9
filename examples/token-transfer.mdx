@@ -1,0 +1,357 @@
+---
+title: 'Token Transfer'
+description: 'Complete example showing how to send NEAR tokens between accounts'
+---
+
+## Overview
+
+This guide demonstrates how to send NEAR tokens from the connected wallet to another account. The example includes a complete UI with form validation, loading states, and error handling.
+
+<Note>
+This code is extracted from the working TransactionDemoView in the NEAR Connect iOS example app.
+</Note>
+
+## Complete Token Transfer Example
+
+```swift
+import SwiftUI
+import NEARConnect
+
+struct TransactionDemoView: View {
+    @EnvironmentObject var walletManager: NEARWalletManager
+    @Environment(\.dismiss) private var dismiss
+    var onLog: ((_ action: String, _ params: String, _ output: String, _ isError: Bool) -> Void)?
+
+    @State private var receiverId = ""
+    @State private var amount = "0.01"
+    @State private var isProcessing = false
+    @State private var showError = false
+    @State private var errorMessage = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    Text("Send NEAR tokens to another account via your connected wallet")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+
+                Section(header: Text("Transfer Details")) {
+                    HStack {
+                        Text("From")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(walletManager.currentAccount?.accountId ?? "")
+                            .font(.caption)
+                    }
+
+                    TextField("Receiver (e.g., bob.near)", text: $receiverId)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
+                    HStack {
+                        TextField("Amount", text: $amount)
+                            .keyboardType(.decimalPad)
+                        Text("NEAR")
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Section {
+                    Button(action: sendTransaction) {
+                        HStack {
+                            Spacer()
+                            if isProcessing {
+                                ProgressView()
+                                    .padding(.trailing, 8)
+                            }
+                            Text(isProcessing ? "Sending..." : "Send NEAR")
+                            Spacer()
+                        }
+                    }
+                    .disabled(isProcessing || receiverId.isEmpty || amount.isEmpty)
+                }
+
+                Section {
+                    Text("The wallet will open to confirm the transaction. The transaction is signed and broadcast by the wallet.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .navigationTitle("Send NEAR")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .disabled(isProcessing)
+                }
+            }
+            .alert("Error", isPresented: $showError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(errorMessage)
+            }
+        }
+    }
+
+    private func sendTransaction() {
+        guard let yocto = NEARWalletManager.toYoctoNEAR(amount) else {
+            errorMessage = "Invalid amount"
+            showError = true
+            return
+        }
+
+        let params = "to: \(receiverId), amount: \(amount) NEAR"
+        Task {
+            isProcessing = true
+            defer { isProcessing = false }
+
+            do {
+                let txResult = try await walletManager.sendNEAR(
+                    to: receiverId,
+                    amountYocto: yocto
+                )
+                let hashes = txResult.transactionHashes.joined(separator: ", ")
+                onLog?("sendNEAR", params, "Hashes: \(hashes)", false)
+            } catch {
+                onLog?("sendNEAR", params, error.localizedDescription, true)
+                errorMessage = error.localizedDescription
+                showError = true
+            }
+        }
+    }
+}
+```
+
+## Step-by-Step Breakdown
+
+<Steps>
+
+### Access the Wallet Manager
+
+```swift
+@EnvironmentObject var walletManager: NEARWalletManager
+```
+
+Get the wallet manager from the environment to access the `sendNEAR` method.
+
+### Define State Variables
+
+```swift
+@State private var receiverId = ""
+@State private var amount = "0.01"
+@State private var isProcessing = false
+@State private var showError = false
+@State private var errorMessage = ""
+```
+
+Track the form inputs, loading state, and error state.
+
+### Convert NEAR to Yocto
+
+```swift
+guard let yocto = NEARWalletManager.toYoctoNEAR(amount) else {
+    errorMessage = "Invalid amount"
+    showError = true
+    return
+}
+```
+
+<Note>
+NEAR amounts must be converted to yoctoNEAR (1 NEAR = 10^24 yoctoNEAR) before sending. The `toYoctoNEAR` helper handles this conversion.
+</Note>
+
+### Send the Transaction
+
+```swift
+let txResult = try await walletManager.sendNEAR(
+    to: receiverId,
+    amountYocto: yocto
+)
+let hashes = txResult.transactionHashes.joined(separator: ", ")
+```
+
+Call `sendNEAR` with the receiver account ID and amount in yoctoNEAR. The method returns transaction hashes upon success.
+
+### Handle Errors
+
+```swift
+catch {
+    errorMessage = error.localizedDescription
+    showError = true
+}
+```
+
+Display any errors to the user with an alert.
+
+</Steps>
+
+## Key Methods and Types
+
+<Tabs>
+  <Tab title="sendNEAR">
+    ```swift
+    func sendNEAR(
+        to receiverId: String,
+        amountYocto: String
+    ) async throws -> TransactionResult
+    ```
+    
+    Sends NEAR tokens to another account.
+    
+    **Parameters:**
+    - `receiverId`: The recipient's NEAR account ID (e.g., "bob.near")
+    - `amountYocto`: Amount in yoctoNEAR (use `toYoctoNEAR` to convert)
+    
+    **Returns:**
+    - `TransactionResult` containing transaction hashes and status
+    
+    **Throws:**
+    - Error if the transaction fails or user cancels
+  </Tab>
+  
+  <Tab title="toYoctoNEAR">
+    ```swift
+    static func toYoctoNEAR(_ amount: String) -> String?
+    ```
+    
+    Converts a NEAR amount string to yoctoNEAR.
+    
+    **Example:**
+    ```swift
+    let yocto = NEARWalletManager.toYoctoNEAR("1.5")
+    // Returns "1500000000000000000000000"
+    ```
+    
+    **Parameters:**
+    - `amount`: NEAR amount as a string (e.g., "0.01", "5.5")
+    
+    **Returns:**
+    - YoctoNEAR as a string, or `nil` if invalid
+  </Tab>
+  
+  <Tab title="TransactionResult">
+    ```swift
+    struct TransactionResult {
+        let transactionHashes: [String]
+        // Additional fields available
+    }
+    ```
+    
+    Contains the result of a transaction.
+    
+    **Properties:**
+    - `transactionHashes`: Array of transaction hash strings
+    
+    You can use these hashes to look up transactions on NEAR Explorer:
+    ```
+    https://explorer.near.org/transactions/{hash}
+    ```
+  </Tab>
+</Tabs>
+
+## User Flow
+
+<Steps>
+  <Step title="User enters recipient and amount">
+    The form collects the receiver's account ID and amount in NEAR tokens.
+  </Step>
+  
+  <Step title="App converts amount to yoctoNEAR">
+    The `toYoctoNEAR` helper converts the human-readable amount to the blockchain format.
+  </Step>
+  
+  <Step title="User taps Send NEAR button">
+    The app calls `sendNEAR` which triggers the wallet UI to appear.
+  </Step>
+  
+  <Step title="User approves in wallet">
+    The WalletBridgeSheet shows the wallet's approval screen where the user can review and sign the transaction.
+  </Step>
+  
+  <Step title="Transaction is broadcast">
+    The wallet signs and broadcasts the transaction to the NEAR network.
+  </Step>
+  
+  <Step title="App receives transaction hashes">
+    The `sendNEAR` method returns with transaction hashes that can be used to track the transaction.
+  </Step>
+</Steps>
+
+<Tip>
+Always use the `defer` pattern to reset loading states, ensuring the UI is updated even if an error occurs:
+
+```swift
+Task {
+    isProcessing = true
+    defer { isProcessing = false }
+    
+    // Your async code here
+}
+```
+</Tip>
+
+## Common Use Cases
+
+### Send a Fixed Amount
+
+```swift
+let txResult = try await walletManager.sendNEAR(
+    to: "recipient.near",
+    amountYocto: "10000000000000000000000" // 0.01 NEAR
+)
+```
+
+### Send with User Input Validation
+
+```swift
+func sendWithValidation(to: String, amount: String) async throws {
+    guard !to.isEmpty else {
+        throw TransferError.emptyReceiver
+    }
+    
+    guard let yocto = NEARWalletManager.toYoctoNEAR(amount) else {
+        throw TransferError.invalidAmount
+    }
+    
+    guard Double(amount) ?? 0 > 0 else {
+        throw TransferError.zeroAmount
+    }
+    
+    let result = try await walletManager.sendNEAR(
+        to: to,
+        amountYocto: yocto
+    )
+}
+```
+
+### Track Transaction Status
+
+```swift
+let txResult = try await walletManager.sendNEAR(
+    to: receiverId,
+    amountYocto: yocto
+)
+
+for hash in txResult.transactionHashes {
+    print("Transaction: https://explorer.near.org/transactions/\(hash)")
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Smart Contracts" icon="file-contract" href="/examples/smart-contracts">
+    Learn how to call smart contract functions
+  </Card>
+  <Card title="Authentication" icon="key" href="/examples/authentication">
+    Implement connect and sign message flows
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/wallet-manager">
+    Full NEARWalletManager documentation
+  </Card>
+  <Card title="Error Handling" icon="triangle-exclamation" href="/guides/error-handling">
+    Handle errors gracefully
+  </Card>
+</CardGroup>

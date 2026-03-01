@@ -1,80 +1,515 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick Start
+description: Go from zero to a working NEAR wallet connection in under 5 minutes
 ---
 
-## Get started in three steps
+## Overview
 
-Get your documentation site running locally and make your first customization.
+This guide walks you through building a minimal iOS app that connects to NEAR wallets. You'll implement:
 
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+- ✅ Wallet connection with the selector UI
+- ✅ Displaying the connected account
+- ✅ Disconnecting the wallet
+- ✅ Session persistence across app launches
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  **Prerequisites**: Make sure you've [installed NEAR Connect iOS](/installation) before starting this guide.
 </Note>
+
+## Step 1: Create the Wallet Manager
+
+The `NEARWalletManager` is the core class that manages wallet state and operations. Create it once and share it throughout your app using SwiftUI's environment.
+
+<CodeGroup>
+```swift NEARConnectExampleApp.swift
+import SwiftUI
+import NEARConnect
+
+@main
+struct NEARConnectExampleApp: App {
+    @StateObject private var walletManager = NEARWalletManager()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(walletManager)
+        }
+    }
+}
+```
+
+```swift Alternative: Custom Init
+import SwiftUI
+import NEARConnect
+
+@main
+struct NEARConnectExampleApp: App {
+    @StateObject private var walletManager: NEARWalletManager
+    
+    init() {
+        let manager = NEARWalletManager(userDefaults: .standard)
+        // Configure network before any operations
+        manager.network = .testnet  // or .mainnet
+        _walletManager = StateObject(wrappedValue: manager)
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(walletManager)
+        }
+    }
+}
+```
+</CodeGroup>
+
+<Tip>
+  The wallet manager automatically loads previously connected accounts from UserDefaults on initialization. If a user was signed in when they closed the app, they'll still be signed in when they open it again.
+</Tip>
+
+## Step 2: Build the Connection UI
+
+Create a view that displays the connection status and allows users to connect or disconnect:
+
+```swift ContentView.swift
+import SwiftUI
+import NEARConnect
+
+struct ContentView: View {
+    @EnvironmentObject var walletManager: NEARWalletManager
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("NEAR Connect Demo")
+                .font(.largeTitle)
+                .fontWeight(.bold)
+            
+            if walletManager.isSignedIn, let account = walletManager.currentAccount {
+                // Connected state
+                VStack(spacing: 12) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 60))
+                        .foregroundColor(.green)
+                    
+                    Text("Connected")
+                        .font(.headline)
+                    
+                    Text(account.accountId)
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                    
+                    Text("via \(account.walletId)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    
+                    Button("Disconnect") {
+                        walletManager.disconnect()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                }
+            } else {
+                // Disconnected state
+                VStack(spacing: 12) {
+                    Image(systemName: "wallet.pass")
+                        .font(.system(size: 60))
+                        .foregroundColor(.blue)
+                    
+                    Text("Not Connected")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
+                    
+                    Button("Connect Wallet") {
+                        walletManager.connect()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .padding()
+        .fullScreenCover(isPresented: $walletManager.showWalletUI) {
+            WalletBridgeSheet()
+                .environmentObject(walletManager)
+        }
+    }
+}
+```
+
+### Key Points
+
+- **`@EnvironmentObject`**: Access the shared wallet manager
+- **`isSignedIn`**: Reactive boolean that updates when connection state changes
+- **`currentAccount`**: Contains `accountId`, `publicKey`, and `walletId` when connected
+- **`connect()`**: Triggers the wallet selector UI
+- **`disconnect()`**: Signs out and clears stored credentials
+- **`showWalletUI`**: Binding that controls when to present the wallet sheet
+
+<Note>
+  The `WalletBridgeSheet` is a pre-built component that handles the WebView presentation and all wallet interactions. You don't need to build your own UI for wallet operations.
+</Note>
+
+## Step 3: Run Your App
+
+Build and run your app on a simulator or device:
+
+<Steps>
+  <Step title="Build & Run">
+    Press **⌘R** or click the **Play** button in Xcode.
+  </Step>
+  
+  <Step title="Connect a Wallet">
+    Tap **Connect Wallet**. The wallet selector UI will appear with a list of available NEAR wallets.
+  </Step>
+  
+  <Step title="Choose a Wallet">
+    Select a wallet from the list. For testing:
+    
+    - **MyNearWallet** (web): Works in simulator and device
+    - **HOT Wallet** (Telegram): Requires device with Telegram installed
+  </Step>
+  
+  <Step title="Approve Connection">
+    Follow the wallet's authentication flow. For web wallets, you'll see a browser-like interface. For native wallets, the app will deep link to the wallet app.
+  </Step>
+  
+  <Step title="Connected!">
+    Once approved, the UI automatically updates to show your connected account. The wallet sheet dismisses automatically.
+  </Step>
+</Steps>
+
+<Tip>
+  Try force-quitting and relaunching the app. Your connection persists across sessions!
+</Tip>
+
+## Step 4: Send Your First Transaction
+
+Now that you can connect a wallet, let's send some NEAR tokens:
+
+```swift TransactionView.swift
+import SwiftUI
+import NEARConnect
+
+struct TransactionView: View {
+    @EnvironmentObject var walletManager: NEARWalletManager
+    @State private var recipientId = ""
+    @State private var amount = "0.01"
+    @State private var isProcessing = false
+    @State private var showError = false
+    @State private var errorMessage = ""
+    
+    var body: some View {
+        Form {
+            Section("Transfer Details") {
+                TextField("Recipient (e.g., bob.near)", text: $recipientId)
+                    .textInputAutocapitalization(.never)
+                
+                HStack {
+                    TextField("Amount", text: $amount)
+                        .keyboardType(.decimalPad)
+                    Text("NEAR")
+                        .foregroundColor(.secondary)
+                }
+            }
+            
+            Section {
+                Button("Send NEAR") {
+                    Task { await sendTransaction() }
+                }
+                .disabled(isProcessing || recipientId.isEmpty)
+            }
+        }
+        .fullScreenCover(isPresented: $walletManager.showWalletUI) {
+            WalletBridgeSheet()
+                .environmentObject(walletManager)
+        }
+        .alert("Error", isPresented: $showError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage)
+        }
+    }
+    
+    private func sendTransaction() async {
+        guard let yoctoAmount = NEARWalletManager.toYoctoNEAR(amount) else {
+            errorMessage = "Invalid amount"
+            showError = true
+            return
+        }
+        
+        isProcessing = true
+        defer { isProcessing = false }
+        
+        do {
+            let result = try await walletManager.sendNEAR(
+                to: recipientId,
+                amountYocto: yoctoAmount
+            )
+            
+            print("✅ Transaction successful!")
+            print("Hash: \(result.transactionHashes.first ?? "")")
+            
+            // Clear form
+            recipientId = ""
+            amount = "0.01"
+        } catch {
+            errorMessage = error.localizedDescription
+            showError = true
+        }
+    }
+}
+```
+
+### Understanding the Flow
+
+<Steps>
+  <Step title="User Enters Details">
+    The form collects the recipient account ID and amount in NEAR.
+  </Step>
+  
+  <Step title="Convert to YoctoNEAR">
+    `NEARWalletManager.toYoctoNEAR(_:)` converts human-readable amounts ("1.5 NEAR") to the protocol's base unit ("1500000000000000000000000 yoctoNEAR").
+    
+    <Note>
+      1 NEAR = 10^24 yoctoNEAR
+    </Note>
+  </Step>
+  
+  <Step title="Call sendNEAR">
+    This async method:
+    - Sets `showWalletUI = true` (opens the wallet sheet)
+    - Passes the transaction to the wallet
+    - Waits for user approval
+    - Returns the transaction hash
+  </Step>
+  
+  <Step title="Wallet Approval">
+    The wallet displays transaction details and asks the user to approve or reject.
+  </Step>
+  
+  <Step title="Result">
+    - **Success**: `TransactionResult` with transaction hashes
+    - **Failure**: Throws `NEARError` with a descriptive message
+    - **Auto-dismiss**: The wallet sheet closes automatically on completion
+  </Step>
+</Steps>
+
+<Warning>
+  Always convert user-entered amounts to yoctoNEAR before sending. Sending "1" as the amount means 1 yoctoNEAR (nearly zero NEAR), not 1 NEAR.
+</Warning>
+
+## Step 5: Call a Smart Contract
+
+Interact with NEAR smart contracts using `callFunction`:
+
+```swift ContractView.swift
+import SwiftUI
+import NEARConnect
+
+struct ContractView: View {
+    @EnvironmentObject var walletManager: NEARWalletManager
+    @State private var message = "Hello from iOS!"
+    @State private var isProcessing = false
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Guest Book Demo")
+                .font(.title)
+            
+            TextField("Your message", text: $message)
+                .textFieldStyle(.roundedBorder)
+                .padding()
+            
+            Button("Add Message to Guest Book") {
+                Task { await addMessage() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isProcessing)
+        }
+        .padding()
+        .fullScreenCover(isPresented: $walletManager.showWalletUI) {
+            WalletBridgeSheet()
+                .environmentObject(walletManager)
+        }
+    }
+    
+    private func addMessage() async {
+        isProcessing = true
+        defer { isProcessing = false }
+        
+        do {
+            let result = try await walletManager.callFunction(
+                contractId: "guest-book.near",
+                methodName: "add_message",
+                args: ["text": message],
+                deposit: "0"  // No NEAR attached
+            )
+            
+            print("✅ Message added!")
+            print("Hash: \(result.transactionHashes.first ?? "")")
+            
+            message = ""  // Clear input
+        } catch {
+            print("❌ Error: \(error.localizedDescription)")
+        }
+    }
+}
+```
+
+### Method Parameters
+
+- **`contractId`**: The account ID of the smart contract (e.g., `"guest-book.near"`)
+- **`methodName`**: The contract method to call (e.g., `"add_message"`)
+- **`args`**: A dictionary of arguments encoded as JSON
+- **`gas`**: Optional, defaults to `"30000000000000"` (30 TGas)
+- **`deposit`**: NEAR tokens to attach (in yoctoNEAR), defaults to `"0"`
+
+<Tip>
+  The SDK automatically Base64-encodes your `args` dictionary before sending it to the contract, matching the NEAR protocol's requirements.
+</Tip>
+
+## Common Patterns
+
+### Check Connection Status Before Operations
+
+```swift
+guard walletManager.isSignedIn else {
+    print("Please connect a wallet first")
+    return
+}
+
+// Proceed with transaction...
+```
+
+### Handle Busy State
+
+```swift
+Button("Send Transaction") {
+    Task { await sendTransaction() }
+}
+.disabled(walletManager.isBusy)
+```
+
+The `isBusy` property is `true` whenever a wallet operation is in progress.
+
+### Query Account Balance
+
+```swift
+Task {
+    do {
+        let accountInfo = try await walletManager.viewAccount()
+        if let amountYocto = accountInfo["amount"] as? String {
+            let nearAmount = NEARWalletManager.formatNEAR(yoctoNEAR: amountYocto)
+            print("Balance: \(nearAmount) NEAR")
+        }
+    } catch {
+        print("Failed to fetch balance: \(error)")
+    }
+}
+```
+
+### Switch Networks
+
+```swift
+// Set before connecting
+walletManager.network = .testnet
+
+// Or reconnect on network change
+if walletManager.isSignedIn {
+    walletManager.disconnect()
+}
+walletManager.network = .mainnet
+walletManager.connect()
+```
+
+<Warning>
+  Changing networks while connected doesn't automatically reconnect. Always disconnect first, change the network, then reconnect.
+</Warning>
+
+## Error Handling
+
+All async wallet operations throw `NEARError`:
+
+```swift
+do {
+    let result = try await walletManager.sendNEAR(
+        to: "recipient.near",
+        amountYocto: "1000000000000000000000000"
+    )
+    print("Success: \(result.transactionHashes.first ?? "")")
+} catch NEARError.notSignedIn {
+    print("User needs to connect a wallet first")
+} catch NEARError.operationInProgress {
+    print("Another operation is already running")
+} catch NEARError.walletError(let message) {
+    print("Wallet error: \(message)")
+} catch NEARError.webViewNotReady {
+    print("Bridge is still initializing")
+} catch {
+    print("Unexpected error: \(error)")
+}
+```
+
+### Error Types
+
+| Error | When It Occurs |
+|-------|----------------|
+| `.notSignedIn` | User hasn't connected a wallet |
+| `.operationInProgress` | Another wallet operation is already running |
+| `.walletError(String)` | The wallet rejected the operation or encountered an error |
+| `.webViewNotReady` | The JavaScript bridge hasn't finished loading |
+| `.rpcError(String)` | NEAR RPC request failed (e.g., in `viewAccount()`) |
+
+## Complete Example App
+
+The repository includes a full-featured example app demonstrating:
+
+- Wallet connection and session persistence
+- Token transfers with amount validation
+- Smart contract calls with JSON arguments
+- Message signing (NEP-413)
+- Delegate actions (NEP-366 meta transactions)
+- Account balance queries
+- Error handling and loading states
+
+**Clone and run it:**
+
+```bash
+git clone https://github.com/frol/near-connect-ios.git
+cd near-connect-ios
+open Example/NEARConnectExample.xcodeproj
+```
+
+Build and run the `NEARConnectExample` target to see all features in action.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card
+    title="API Reference"
+    icon="book"
+    href="/api/near-wallet-manager"
+  >
+    Explore the complete NEARWalletManager API with detailed examples
+  </Card>
+  <Card
+    title="Message Signing"
+    icon="signature"
+    href="/guides/message-signing"
+  >
+    Implement authentication and authorization with off-chain message signing
+  </Card>
+  <Card
+    title="Advanced Transactions"
+    icon="arrow-up-right-dots"
+    href="/guides/delegate-actions"
+  >
+    Build complex transactions with multiple actions
+  </Card>
+  <Card
+    title="Example Code"
+    icon="github"
+    href="https://github.com/frol/near-connect-ios/tree/main/Example"
+  >
+    Browse production-ready code samples on GitHub
+  </Card>
+</CardGroup>

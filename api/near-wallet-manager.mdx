@@ -1,0 +1,713 @@
+---
+title: "NEARWalletManager"
+description: "Main class for managing NEAR wallet connections, transactions, and message signing"
+---
+
+# NEARWalletManager
+
+The `NEARWalletManager` class is the primary interface for integrating NEAR blockchain functionality into your iOS app. It manages wallet connections, handles transaction signing, and maintains persistent sessions.
+
+## Overview
+
+`NEARWalletManager` is an `ObservableObject` that owns a persistent `WKWebView` running the near-connect JavaScript bridge. The WebView lives for the lifetime of the manager, ensuring wallet sessions and JavaScript state survive across sheet presentations.
+
+```swift
+import NEARConnect
+
+@MainActor
+public class NEARWalletManager: ObservableObject
+```
+
+## Properties
+
+### currentAccount
+
+The currently connected NEAR account, or `nil` if no wallet is connected.
+
+```swift
+@Published public var currentAccount: NEARAccount?
+```
+
+<ResponseField name="currentAccount" type="NEARAccount?">
+  The authenticated account information, including account ID, public key, and wallet ID. Automatically persisted across app launches.
+</ResponseField>
+
+### isBusy
+
+Indicates whether an operation is currently in progress.
+
+```swift
+@Published public var isBusy: Bool
+```
+
+<ResponseField name="isBusy" type="Bool">
+  `true` when a wallet operation (connect, transaction, sign message) is in progress. Use this to show loading indicators.
+</ResponseField>
+
+### lastError
+
+The most recent error message from wallet operations.
+
+```swift
+@Published public var lastError: String?
+```
+
+<ResponseField name="lastError" type="String?">
+  Human-readable error message from the last failed operation, or `nil` if no error occurred.
+</ResponseField>
+
+### isBridgeReady
+
+Indicates whether the JavaScript bridge is ready for operations.
+
+```swift
+@Published public private(set) var isBridgeReady: Bool
+```
+
+<ResponseField name="isBridgeReady" type="Bool">
+  `true` when the near-connect bridge has loaded and is ready to handle wallet operations. Read-only from outside the class.
+</ResponseField>
+
+### showWalletUI
+
+Controls whether the wallet WebView should be presented to the user.
+
+```swift
+@Published public var showWalletUI: Bool
+```
+
+<ResponseField name="showWalletUI" type="Bool">
+  Set to `true` to present the wallet interface for connect flows, transaction approval, or message signing.
+</ResponseField>
+
+### network
+
+The NEAR network for wallet connections.
+
+```swift
+@Published public var network: Network
+```
+
+<ResponseField name="network" type="Network">
+  Either `.mainnet` or `.testnet`. Defaults to `.mainnet`.
+</ResponseField>
+
+```swift
+public enum Network: String, Sendable {
+    case mainnet
+    case testnet
+}
+```
+
+### isSignedIn
+
+Computed property indicating whether a wallet is currently connected.
+
+```swift
+public var isSignedIn: Bool
+```
+
+<ResponseField name="isSignedIn" type="Bool">
+  Returns `true` if `currentAccount` is not `nil`.
+</ResponseField>
+
+## Initialization
+
+### init(userDefaults:)
+
+Creates a new wallet manager instance.
+
+```swift
+public init(userDefaults: UserDefaults = .standard)
+```
+
+<ParamField path="userDefaults" type="UserDefaults" default=".standard">
+  The `UserDefaults` instance for persisting account data. Defaults to the standard user defaults.
+</ParamField>
+
+**Example:**
+
+```swift
+import NEARConnect
+import SwiftUI
+
+@main
+struct MyApp: App {
+    @StateObject private var walletManager = NEARWalletManager()
+    
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(walletManager)
+        }
+    }
+}
+```
+
+## Connection Methods
+
+### connect()
+
+Presents the wallet selector to the user.
+
+```swift
+public func connect()
+```
+
+This method sets up the wallet selector UI and presents it. The user can choose from available NEAR wallets to connect.
+
+**Example:**
+
+```swift
+Button("Connect Wallet") {
+    walletManager.connect()
+}
+```
+
+### connect(walletId:)
+
+Connects with a specific wallet by ID.
+
+```swift
+public func connect(walletId: String)
+```
+
+<ParamField path="walletId" type="String" required>
+  The wallet identifier (e.g., "meteor-wallet", "my-near-wallet").
+</ParamField>
+
+**Example:**
+
+```swift
+Button("Connect with Meteor") {
+    walletManager.connect(walletId: "meteor-wallet")
+}
+```
+
+### connectAndSignMessage(message:recipient:nonce:)
+
+Connects a wallet and requests a message signature in a single step.
+
+```swift
+public func connectAndSignMessage(
+    message: String,
+    recipient: String,
+    nonce: Data? = nil
+) async throws -> SignInWithMessageResult
+```
+
+<ParamField path="message" type="String" required>
+  The message to sign (NEP-413 format).
+</ParamField>
+
+<ParamField path="recipient" type="String" required>
+  The intended recipient of the signed message (usually your app's domain or contract ID).
+</ParamField>
+
+<ParamField path="nonce" type="Data" default="nil">
+  Optional 32-byte nonce for the signature. If `nil`, a random nonce is generated.
+</ParamField>
+
+<ResponseField name="SignInWithMessageResult" type="Struct">
+  Contains the connected `account` and optional `signedMessage` string.
+</ResponseField>
+
+**Throws:** `NEARError` if the operation fails, user cancels, or bridge is not ready.
+
+**Example:**
+
+```swift
+Task {
+    do {
+        let result = try await walletManager.connectAndSignMessage(
+            message: "Welcome to MyApp!",
+            recipient: "myapp.near"
+        )
+        print("Connected: \(result.account.accountId)")
+        if let signature = result.signedMessage {
+            print("Signature: \(signature)")
+        }
+    } catch {
+        print("Connection failed: \(error)")
+    }
+}
+```
+
+### disconnect()
+
+Disconnects the current wallet.
+
+```swift
+public func disconnect()
+```
+
+Clears the current account, removes persisted data, and resets the connection state.
+
+**Example:**
+
+```swift
+Button("Disconnect") {
+    walletManager.disconnect()
+}
+```
+
+## Transaction Methods
+
+### sendNEAR(to:amountYocto:)
+
+Sends NEAR tokens to another account.
+
+```swift
+public func sendNEAR(
+    to receiverId: String,
+    amountYocto: String
+) async throws -> TransactionResult
+```
+
+<ParamField path="receiverId" type="String" required>
+  The NEAR account ID of the recipient.
+</ParamField>
+
+<ParamField path="amountYocto" type="String" required>
+  The amount to send in yoctoNEAR (1 NEAR = 10²⁴ yoctoNEAR). Use `toYoctoNEAR(_:)` to convert from NEAR.
+</ParamField>
+
+<ResponseField name="TransactionResult" type="Struct">
+  Contains `transactionHashes` array and optional `rawResult` string.
+</ResponseField>
+
+**Throws:** `NEARError.notSignedIn` if no wallet is connected, `NEARError.operationInProgress` if another operation is active, or other `NEARError` variants on failure.
+
+**Example:**
+
+```swift
+Task {
+    do {
+        guard let yoctoAmount = NEARWalletManager.toYoctoNEAR("1.5") else {
+            print("Invalid amount")
+            return
+        }
+        
+        let result = try await walletManager.sendNEAR(
+            to: "alice.near",
+            amountYocto: yoctoAmount
+        )
+        print("Transaction hash: \(result.transactionHashes.first ?? "")")
+    } catch {
+        print("Transfer failed: \(error)")
+    }
+}
+```
+
+### callFunction(contractId:methodName:args:gas:deposit:)
+
+Calls a smart contract function.
+
+```swift
+public func callFunction(
+    contractId: String,
+    methodName: String,
+    args: [String: Any] = [:],
+    gas: String = "30000000000000",
+    deposit: String = "0"
+) async throws -> TransactionResult
+```
+
+<ParamField path="contractId" type="String" required>
+  The NEAR account ID of the smart contract.
+</ParamField>
+
+<ParamField path="methodName" type="String" required>
+  The name of the contract method to call.
+</ParamField>
+
+<ParamField path="args" type="[String: Any]" default="[:]">
+  JSON-serializable arguments to pass to the contract method.
+</ParamField>
+
+<ParamField path="gas" type="String" default="30000000000000">
+  Gas limit for the transaction in gas units (30 TGas default).
+</ParamField>
+
+<ParamField path="deposit" type="String" default="0">
+  NEAR tokens to attach to the call in yoctoNEAR.
+</ParamField>
+
+<ResponseField name="TransactionResult" type="Struct">
+  Contains `transactionHashes` array and optional `rawResult` string.
+</ResponseField>
+
+**Throws:** `NEARError` if the operation fails or user rejects the transaction.
+
+**Example:**
+
+```swift
+Task {
+    do {
+        let result = try await walletManager.callFunction(
+            contractId: "nft.example.near",
+            methodName: "nft_mint",
+            args: [
+                "token_id": "123",
+                "receiver_id": walletManager.currentAccount?.accountId ?? ""
+            ],
+            gas: "50000000000000",
+            deposit: "10000000000000000000000" // 0.01 NEAR
+        )
+        print("NFT minted: \(result.transactionHashes.first ?? "")")
+    } catch {
+        print("Contract call failed: \(error)")
+    }
+}
+```
+
+### signAndSendTransaction(receiverId:actions:)
+
+Signs and sends a transaction with custom actions.
+
+```swift
+public func signAndSendTransaction(
+    receiverId: String,
+    actions: [[String: Any]]
+) async throws -> TransactionResult
+```
+
+<ParamField path="receiverId" type="String" required>
+  The account ID that will receive/process this transaction.
+</ParamField>
+
+<ParamField path="actions" type="[[String: Any]]" required>
+  Array of action objects. Each action has a `"type"` field ("Transfer", "FunctionCall", "CreateAccount", etc.) and a `"params"` dictionary.
+</ParamField>
+
+<ResponseField name="TransactionResult" type="Struct">
+  Contains `transactionHashes` array and optional `rawResult` string.
+</ResponseField>
+
+**Example:**
+
+```swift
+let actions: [[String: Any]] = [
+    [
+        "type": "FunctionCall",
+        "params": [
+            "methodName": "set_status",
+            "args": "eyJzdGF0dXMiOiAiSGVsbG8gV29ybGQhIn0=", // base64
+            "gas": "30000000000000",
+            "deposit": "0"
+        ]
+    ]
+]
+
+Task {
+    do {
+        let result = try await walletManager.signAndSendTransaction(
+            receiverId: "contract.near",
+            actions: actions
+        )
+        print("Transaction sent: \(result.transactionHashes)")
+    } catch {
+        print("Transaction failed: \(error)")
+    }
+}
+```
+
+## Message Signing Methods
+
+### signMessage(message:recipient:nonce:)
+
+Signs an off-chain message using NEP-413.
+
+```swift
+public func signMessage(
+    message: String,
+    recipient: String,
+    nonce: Data? = nil
+) async throws -> MessageSignResult
+```
+
+<ParamField path="message" type="String" required>
+  The message to sign.
+</ParamField>
+
+<ParamField path="recipient" type="String" required>
+  The intended recipient (usually your app's domain or contract ID).
+</ParamField>
+
+<ParamField path="nonce" type="Data" default="nil">
+  Optional 32-byte nonce. If `nil`, a random nonce is generated.
+</ParamField>
+
+<ResponseField name="MessageSignResult" type="Struct">
+  Contains `accountId`, `publicKey`, and `signature` (all optional strings).
+</ResponseField>
+
+**Throws:** `NEARError.notSignedIn` if no wallet is connected, or other `NEARError` variants on failure.
+
+**Example:**
+
+```swift
+Task {
+    do {
+        let result = try await walletManager.signMessage(
+            message: "Authenticate with MyApp",
+            recipient: "myapp.near"
+        )
+        print("Signature: \(result.signature ?? "")")
+    } catch {
+        print("Signing failed: \(error)")
+    }
+}
+```
+
+### signDelegateActions(delegateActions:)
+
+Signs delegate actions for meta transactions (NEP-366).
+
+```swift
+public func signDelegateActions(
+    delegateActions: [[String: Any]]
+) async throws -> DelegateActionResult
+```
+
+<ParamField path="delegateActions" type="[[String: Any]]" required>
+  Array of delegate action dictionaries, each containing `"receiverId"` (String) and `"actions"` (array of action objects).
+</ParamField>
+
+<ResponseField name="DelegateActionResult" type="Struct">
+  Contains `rawResult` with the signed payload from the wallet.
+</ResponseField>
+
+The wallet signs the actions without broadcasting them. A relayer service is responsible for submitting the signed delegate actions to the network.
+
+**Throws:** `NEARError` if the operation fails or user rejects.
+
+**Example:**
+
+```swift
+let delegateActions = [
+    [
+        "receiverId": "contract.near",
+        "actions": [
+            [
+                "type": "FunctionCall",
+                "params": [
+                    "methodName": "increment",
+                    "args": "",
+                    "gas": "30000000000000",
+                    "deposit": "0"
+                ]
+            ]
+        ]
+    ]
+]
+
+Task {
+    do {
+        let result = try await walletManager.signDelegateActions(
+            delegateActions: delegateActions
+        )
+        // Send result.rawResult to your relayer service
+        print("Signed delegate action: \(result.rawResult ?? "")")
+    } catch {
+        print("Signing failed: \(error)")
+    }
+}
+```
+
+## RPC Methods
+
+### viewAccount(_:)
+
+Queries account information via NEAR RPC.
+
+```swift
+public func viewAccount(_ accountId: String? = nil) async throws -> [String: Any]
+```
+
+<ParamField path="accountId" type="String" default="nil">
+  The account ID to query. If `nil`, uses the current connected account.
+</ParamField>
+
+<ResponseField name="result" type="[String: Any]">
+  Dictionary containing account information: `amount` (balance in yoctoNEAR), `locked`, `code_hash`, `storage_usage`, `storage_paid_at`, and `block_height`.
+</ResponseField>
+
+**Throws:** `NEARError.notSignedIn` if no account specified and not signed in, or `NEARError.rpcError` on RPC failures.
+
+**Example:**
+
+```swift
+Task {
+    do {
+        let accountInfo = try await walletManager.viewAccount()
+        if let balance = accountInfo["amount"] as? String {
+            let near = NEARWalletManager.formatNEAR(yoctoNEAR: balance)
+            print("Balance: \(near) NEAR")
+        }
+    } catch {
+        print("Failed to fetch account: \(error)")
+    }
+}
+```
+
+## Utility Methods
+
+### formatNEAR(yoctoNEAR:)
+
+Converts yoctoNEAR string to human-readable NEAR amount.
+
+```swift
+public static func formatNEAR(yoctoNEAR: String) -> String
+```
+
+<ParamField path="yoctoNEAR" type="String" required>
+  The amount in yoctoNEAR (1 NEAR = 10²⁴ yoctoNEAR).
+</ParamField>
+
+<ResponseField name="formatted" type="String">
+  Human-readable NEAR amount with up to 5 decimal places.
+</ResponseField>
+
+**Example:**
+
+```swift
+let yocto = "1500000000000000000000000"
+let near = NEARWalletManager.formatNEAR(yoctoNEAR: yocto)
+print("Amount: \(near) NEAR") // "Amount: 1.5 NEAR"
+```
+
+### toYoctoNEAR(_:)
+
+Converts NEAR amount string to yoctoNEAR string.
+
+```swift
+public static func toYoctoNEAR(_ near: String) -> String?
+```
+
+<ParamField path="near" type="String" required>
+  The amount in NEAR (e.g., "1.5").
+</ParamField>
+
+<ResponseField name="yocto" type="String?">
+  The amount in yoctoNEAR, or `nil` if the input is invalid.
+</ResponseField>
+
+**Example:**
+
+```swift
+if let yocto = NEARWalletManager.toYoctoNEAR("1.5") {
+    print("YoctoNEAR: \(yocto)") // "1500000000000000000000000"
+}
+```
+
+### closePopups()
+
+Removes all popup WebViews (wallet pages opened via `window.open`).
+
+```swift
+public func closePopups()
+```
+
+Use this to manually clean up wallet UI popups if needed. Generally handled automatically after operations complete.
+
+**Example:**
+
+```swift
+walletManager.closePopups()
+```
+
+## Nested Types
+
+### Network
+
+Network selection for wallet connections.
+
+```swift
+public enum Network: String, Sendable {
+    case mainnet
+    case testnet
+}
+```
+
+### SignInWithMessageResult
+
+Result of connecting a wallet with a signed message.
+
+```swift
+public struct SignInWithMessageResult {
+    public let account: NEARAccount
+    public let signedMessage: String?
+}
+```
+
+<ResponseField name="account" type="NEARAccount">
+  The connected account information.
+</ResponseField>
+
+<ResponseField name="signedMessage" type="String?">
+  The signed message payload returned by the wallet, or `nil` if the wallet does not support `signInAndSignMessage`.
+</ResponseField>
+
+### TransactionResult
+
+Result of a signed and sent transaction.
+
+```swift
+public struct TransactionResult {
+    public let transactionHashes: [String]
+    public let rawResult: String?
+}
+```
+
+<ResponseField name="transactionHashes" type="[String]">
+  Array of transaction hash strings.
+</ResponseField>
+
+<ResponseField name="rawResult" type="String?">
+  Raw JSON result from the wallet, if available.
+</ResponseField>
+
+### MessageSignResult
+
+Result of a signed message.
+
+```swift
+public struct MessageSignResult {
+    public let accountId: String?
+    public let publicKey: String?
+    public let signature: String?
+}
+```
+
+<ResponseField name="accountId" type="String?">
+  The account that signed the message.
+</ResponseField>
+
+<ResponseField name="publicKey" type="String?">
+  The public key used for signing.
+</ResponseField>
+
+<ResponseField name="signature" type="String?">
+  The signature string (JSON format).
+</ResponseField>
+
+### DelegateActionResult
+
+Result of signed delegate actions.
+
+```swift
+public struct DelegateActionResult {
+    public let rawResult: String?
+}
+```
+
+<ResponseField name="rawResult" type="String?">
+  Raw JSON result from the wallet containing the signed delegate actions.
+</ResponseField>
+
+## See Also
+
+- [NEARAccount](/api/near-account) - Account data structure
+- [Wallet Connection Guide](/guides/wallet-connection) - Connect wallets
+- [Sending NEAR](/guides/sending-near) - Send transactions
