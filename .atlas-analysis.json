@@ -1,0 +1,110 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "NEAR Connect iOS",
+  "projectDescription": "A Swift package for integrating NEAR Protocol wallet connections into iOS applications via near-connect bridge",
+  "theme": "palm",
+  "primaryColor": "#6366f1",
+  "lightColor": "#818cf8",
+  "darkColor": "#4f46e5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/how-it-works",
+              "concepts/architecture",
+              "concepts/supported-wallets"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/wallet-connection",
+              "guides/sending-near",
+              "guides/contract-calls",
+              "guides/message-signing",
+              "guides/delegate-actions",
+              "guides/error-handling"
+            ]
+          },
+          {
+            "group": "Examples",
+            "pages": [
+              "examples/basic-setup",
+              "examples/token-transfer",
+              "examples/smart-contracts",
+              "examples/authentication"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Classes",
+            "pages": [
+              "api/near-wallet-manager",
+              "api/near-account"
+            ]
+          },
+          {
+            "group": "Types & Enums",
+            "pages": [
+              "api/transaction-result",
+              "api/message-sign-result",
+              "api/delegate-action-result",
+              "api/near-error",
+              "api/network"
+            ]
+          },
+          {
+            "group": "UI Components",
+            "pages": [
+              "api/wallet-bridge-sheet"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Wallet connect/disconnect with selector UI",
+    "Send NEAR token transfers",
+    "Call smart contract functions",
+    "NEP-413 message signing",
+    "NEP-366 delegate actions (meta transactions)",
+    "Session persistence via UserDefaults",
+    "Mainnet and Testnet support",
+    "Modern async/await API",
+    "SwiftUI integration",
+    "Multi-wallet support (HOT, Intear, MyNearWallet, Meteor)"
+  ],
+  "publicApiSurface": [
+    "NEARWalletManager.connect()",
+    "NEARWalletManager.disconnect()",
+    "NEARWalletManager.sendNEAR(to:amountYocto:)",
+    "NEARWalletManager.callFunction(contractId:methodName:args:gas:deposit:)",
+    "NEARWalletManager.signMessage(message:recipient:nonce:)",
+    "NEARWalletManager.connectAndSignMessage(message:recipient:nonce:)",
+    "NEARWalletManager.signDelegateActions(delegateActions:)",
+    "NEARWalletManager.signAndSendTransaction(receiverId:actions:)",
+    "NEARWalletManager.viewAccount(_:)",
+    "NEARWalletManager.formatNEAR(yoctoNEAR:)",
+    "NEARWalletManager.toYoctoNEAR(_:)",
+    "NEARAccount",
+    "NEARError",
+    "WalletBridgeSheet"
+  ]
+}
