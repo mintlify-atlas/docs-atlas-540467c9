@@ -84,7 +84,8 @@
           {
             "group": "UI Components",
             "pages": [
-              "api/wallet-bridge-sheet"
+              "api/wallet-bridge-sheet",
+              "api/bridge-webview-container"
             ]
           }
         ]
